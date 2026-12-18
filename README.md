@@ -32,12 +32,14 @@ OMNI is a terminal-based AI assistant built with Python, LangChain and local vec
 
 ## Project Structure
 
-- `main.py` – app entry point and interactive terminal loop
-- `agent.py` – model creation and agent builder logic
-- `utils/general_search.py` – web search tool
-- `utils/open_links.py` – article/text extraction tool
-- `utils/create_rag.py` – ChromaDB knowledge base creation and search
-- `utils/write_file.py` – Markdown and PDF export tools
+- `cli/main.py` – terminal app entry point and interactive loop
+- `cli/agent.py` – model creation and agent builder logic
+- `cli/utils/general_search.py` – web search tool
+- `cli/utils/open_links.py` – article/text extraction tool
+- `cli/utils/create_rag.py` – ChromaDB knowledge base creation and search
+- `cli/utils/write_file.py` – Markdown and PDF export tools
+- `web/frontend/` – React + Vite web interface
+- `web/backend/` – FastAPI backend that serves the web interface
 - `chroma_db/` – persistent local vector database storage
 - `GTK3-Runtime Win64/` – bundled GTK runtime used for Windows compatibility
 
@@ -62,10 +64,22 @@ The app exposes these terminal commands:
 
 ### 1. Install dependencies
 
-Use the project configuration in `pyproject.toml`:
+Use the project configuration in `pyproject.toml` and the pinned `uv.lock`:
 
 ```bash
-uv pip install -r requirements.txt
+uv sync
+```
+
+If `uv` is not on your PATH yet, install it once:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Alternatively, with pip in an activated environment:
+
+```bash
+pip install -r requirements.txt
 ```
 
 If you want to use the local Ollama model, make sure Ollama is installed and the model is available:
@@ -76,16 +90,35 @@ ollama pull llama3.1:latest
 
 ### 2. Configure your environment
 
-Create a `.env` file in the project root with your key if using OpenRouter:
+Create a `.env` file in the project root with the keys for the providers you use:
 
 ```env
 OPEN_ROUTE_API_KEY=your_key_here
+GEMINI_API_KEY=your_key_here
+FREEAI_API_KEY=your_key_here
 ```
+
+FreeAI uses the OpenAI-compatible endpoint `https://www.freeai.com/api/v1` with the `auto/coding:free` model; it is available from the CLI `/model` menu.
 
 ### 3. Run the app
 
+CLI version:
+
 ```bash
-uv run main.py
+uv run cli/main.py
+```
+
+Web version (serves the built frontend on `http://127.0.0.1:8000`):
+
+```bash
+uv run uvicorn web.backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+For frontend hot reloading:
+
+```bash
+cd web/frontend
+npm run dev
 ```
 
 ### 4. Use the assistant

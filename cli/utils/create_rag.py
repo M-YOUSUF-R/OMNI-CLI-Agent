@@ -18,8 +18,12 @@ load_dotenv()
 
 console = Console()
 
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
 def embeddingFunc():
-  return OllamaEmbeddings(model="nomic-embed-text")
+  # Reuse one embeddings client across vector-store operations.
+  return OllamaEmbeddings(model="nomic-embed-text:latest")
 
 def createKnowledgeBaseFromExternalResource():
   text_splitter = RecursiveCharacterTextSplitter(
@@ -34,6 +38,10 @@ def createKnowledgeBaseFromExternalResource():
   chunks = text_splitter.split_documents(pdf)
   print("creating vector database...")
   embeddings = embeddingFunc()
+  if not embeddings:
+    console.print('[red]x Please run ollama in background...[/red]')
+    console.print('[muted]model: "nomic-embed-text:latest"[/muted]')
+    return
   vector_db = Chroma.from_documents(
     documents=chunks, 
     embedding=embeddings, 

@@ -2,7 +2,13 @@ __pycache__
 .venv
 .env
 
+# agent skills
+.agents
+
 # database
 chroma_db
 # additional software
 GTK3-Runtime Win64
+
+#docs
+Task.md     
