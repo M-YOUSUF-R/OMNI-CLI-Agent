@@ -85,6 +85,8 @@ Open-Agents/
 - React 19 + Vite + Tailwind v4, single-page studio layout.
 - Markdown answers use `react-markdown` + `remark-gfm`; the renderer is memoized by
   content so streaming only re-parses the changing message.
+- Rendered Markdown images have a Save action that uses the native save dialog
+  (File System Access API) with a download fallback, mirroring the CLI file writer.
 - Streamed tokens are batched into one state update per animation frame.
 - The auto-scroll follows only when the user is near the bottom and is coalesced to
   one scroll per frame.

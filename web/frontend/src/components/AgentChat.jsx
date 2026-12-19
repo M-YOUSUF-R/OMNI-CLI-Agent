@@ -5,9 +5,10 @@ import {
   Send, Square, Sparkles, Terminal, MoreHorizontal, RotateCw,
   Bot, User, Shield, Database, FileText, Globe, CheckCircle2,
   RotateCcw, Copy, Check, Circle, Plus, X, ExternalLink,
-  Image as ImageIcon, Cpu, FileUp, Archive
+  Image as ImageIcon, Cpu, FileUp, Archive, Download
 } from 'lucide-react';
 import Spinner from './Spinner';
+import { imageFileName, saveImageFromUrl } from '../utils/chatExport';
 
 // Enhanced Code Block Component with Copy Action
 function CodeBlock({ inline, className, children, node: _node, ...props }) {
@@ -65,14 +66,30 @@ function CodeBlock({ inline, className, children, node: _node, ...props }) {
   );
 }
 
-// Enhanced Image Component with Caption & Lightbox
+// Enhanced Image Component with Caption & Save-to-device action
 function MarkdownImage({ src, alt }) {
   const [hasError, setHasError] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
+
+  const handleSave = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveNotice('');
+    try {
+      const result = await saveImageFromUrl(src, imageFileName(src, alt));
+      if (result === 'downloaded') setSaveNotice('Image downloaded (save dialog unavailable).');
+    } catch (error) {
+      setSaveNotice(`Could not save image: ${error.message}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   if (hasError) {
     return (
       <div className="my-3 p-3 rounded-xl bg-[#181c22] border border-[#ffb4ab]/30 flex items-center gap-2 text-xs text-[#ffb4ab] font-mono">
-        <ImageIcon className="w-4 h-4 shrink-0" />
+        <ImageIcon aria-hidden="true" className="w-4 h-4 shrink-0" />
         <span>Failed to load image: {alt || src}</span>
       </div>
     );
@@ -80,16 +97,36 @@ function MarkdownImage({ src, alt }) {
 
   return (
     <div className="my-3 rounded-xl overflow-hidden border border-[#31353c] bg-[#0a0e14] max-w-xl shadow-lg">
-      <img
-        src={src}
-        alt={alt || 'Agent output visual'}
-        loading="lazy"
-        onError={() => setHasError(true)}
-        className="w-full object-cover max-h-96 hover:opacity-95 transition-opacity"
-      />
+      <div className="relative group">
+        <img
+          src={src}
+          alt={alt || 'Agent output visual'}
+          loading="lazy"
+          onError={() => setHasError(true)}
+          className="w-full object-cover max-h-96 hover:opacity-95 transition-opacity"
+        />
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={isSaving}
+          aria-label="Save image to device"
+          title="Save image to device"
+          className="absolute right-2 top-2 flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#181c22]/90 px-2 py-1.5 text-[11px] font-mono text-[#8ed5ff] backdrop-blur transition-opacity opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 disabled:opacity-60 disabled:pointer-events-none"
+        >
+          {isSaving
+            ? <Spinner className="h-3 w-3" />
+            : <Download aria-hidden="true" className="h-3 w-3" />}
+          <span>{isSaving ? 'Saving…' : 'Save'}</span>
+        </button>
+      </div>
       {alt && (
         <div className="px-3 py-1.5 bg-[#1c2026] text-xs font-mono text-[#87929a] border-t border-[#31353c]">
           {alt}
+        </div>
+      )}
+      {saveNotice && (
+        <div role="status" className="px-3 py-1.5 bg-[#1c2026] text-[11px] font-mono text-[#ffc174] border-t border-[#31353c]">
+          {saveNotice}
         </div>
       )}
     </div>
@@ -218,6 +255,7 @@ export default function AgentChat({
   onUploadFiles,
   onRemoveUploadedFile,
   onOpenVault,
+  isChatUnsaved,
   onSaveChatToDevice,
   onSaveChatToBrowser,
   onOpenSavedChats,
@@ -235,6 +273,8 @@ export default function AgentChat({
   const [exportingFormats, setExportingFormats] = useState([]);
   const exportingRef = useRef([]);
   const [isResetting, setIsResetting] = useState(false);
+  const [resetConfirm, setResetConfirm] = useState(false);
+  const resetConfirmTimerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const timelineRef = useRef(null);
   const chatActionsRef = useRef(null);
@@ -260,6 +300,10 @@ export default function AgentChat({
   }, [messages]);
 
   // Close the conversation actions menu on outside click or Escape.
+  useEffect(() => () => {
+    if (resetConfirmTimerRef.current) clearTimeout(resetConfirmTimerRef.current);
+  }, []);
+
   useEffect(() => {
     if (!chatActionsOpen) return undefined;
     const handlePointerDown = (event) => {
@@ -406,6 +450,17 @@ export default function AgentChat({
 
   const handleReset = async () => {
     if (isResetting) return;
+
+    // Resetting discards the conversation: require a second click when it is unsaved.
+    if (isChatUnsaved && !resetConfirm) {
+      setResetConfirm(true);
+      if (resetConfirmTimerRef.current) clearTimeout(resetConfirmTimerRef.current);
+      resetConfirmTimerRef.current = setTimeout(() => setResetConfirm(false), 5000);
+      return;
+    }
+
+    setResetConfirm(false);
+    if (resetConfirmTimerRef.current) clearTimeout(resetConfirmTimerRef.current);
     setIsResetting(true);
     try {
       await onClearChat();
@@ -449,13 +504,20 @@ export default function AgentChat({
             <div ref={chatActionsRef} className="relative">
               <button
                 type="button"
-                aria-label="Conversation actions"
+                aria-label={isChatUnsaved ? 'Conversation actions (unsaved changes)' : 'Conversation actions'}
                 aria-expanded={chatActionsOpen}
                 aria-controls="chat-actions-menu"
                 onClick={() => setChatActionsOpen((open) => !open)}
-                className="rounded-lg border border-[#31353c] bg-[#10141a]/95 p-2 text-[#87929a] backdrop-blur hover:text-[#dfe2eb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+                className="relative rounded-lg border border-[#31353c] bg-[#10141a]/95 p-2 text-[#87929a] backdrop-blur hover:text-[#dfe2eb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
               >
-                <MoreHorizontal className="h-4 w-4" />
+                <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+                {isChatUnsaved && (
+                  <span
+                    aria-hidden="true"
+                    title="Unsaved changes"
+                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#f59e0b]"
+                  />
+                )}
               </button>
               {chatActionsOpen && (
                 <div id="chat-actions-menu" className="absolute right-0 mt-1 flex min-w-40 flex-col rounded-lg border border-[#31353c] bg-[#181c22] p-1 shadow-xl">
@@ -803,11 +865,18 @@ export default function AgentChat({
                 type="button"
                 onClick={handleReset}
                 disabled={isUploading || isResetting}
-                className="hover:text-[#ffb4ab] transition-colors flex items-center gap-1 disabled:opacity-50 disabled:pointer-events-none"
-                title="Clear current session"
+                aria-live="polite"
+                className={`transition-colors flex items-center gap-1 disabled:opacity-50 disabled:pointer-events-none ${resetConfirm ? 'font-bold text-[#ffb4ab]' : 'hover:text-[#ffb4ab]'}`}
+                title={resetConfirm ? 'Click again to discard this chat' : 'Clear current session'}
               >
                 {isResetting ? <Spinner className="h-3 w-3" /> : <RotateCcw aria-hidden="true" className="w-3 h-3" />}
-                <span>{isResetting ? 'Resetting…' : 'Reset session'}</span>
+                <span>
+                  {isResetting
+                    ? 'Resetting…'
+                    : resetConfirm
+                      ? 'Confirm reset? (unsaved)'
+                      : 'Reset session'}
+                </span>
               </button>
             )}
           </div>

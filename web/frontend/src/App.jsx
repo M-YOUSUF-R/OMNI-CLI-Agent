@@ -15,6 +15,14 @@ import {
   saveChatToBrowser
 } from './utils/chatMemory';
 
+// Cheap signature of the visible conversation: messages only append or update
+// their last item while streaming, so length + last content size is enough.
+function chatSignature(messages) {
+  if (!messages.length) return '';
+  const last = messages[messages.length - 1];
+  return `${messages.length}:${last?.content?.length ?? 0}`;
+}
+
 export default function App() {
   const [activeModel, setActiveModel] = useState('openrouter/free');
   const [models, setModels] = useState([]);
@@ -33,6 +41,10 @@ export default function App() {
   const [savedChats, setSavedChats] = useState(() => loadSavedChats());
   const [savedChatsOpen, setSavedChatsOpen] = useState(false);
   const [memoryNotice, setMemoryNotice] = useState('');
+  const [savedSignature, setSavedSignature] = useState('');
+
+  const currentSignature = chatSignature(messages);
+  const isChatUnsaved = currentSignature !== '' && currentSignature !== savedSignature;
 
   const abortControllerRef = useRef(null);
   const memoryNoticeTimerRef = useRef(null);
@@ -80,8 +92,23 @@ export default function App() {
     return () => clearInterval(timer);
   }, [checkHealth, loadModels, loadVault]);
 
+  // Ask before losing an unsaved conversation. Browsers show their own generic
+  // wording; custom text is intentionally ignored by them.
   useEffect(() => {
-    const clearTemporaryFiles = () => {
+    if (!isChatUnsaved) return undefined;
+    const warnBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [isChatUnsaved]);
+
+  // Cleanup runs on pagehide (after the user confirms leaving), so cancelling
+  // the unload prompt does not wipe the chat state. Skip bfcache navigations.
+  useEffect(() => {
+    const clearSessionState = (event) => {
+      if (event.persisted) return;
       const payload = new Blob(
         [JSON.stringify({ session_id: chatSessionId })],
         { type: 'application/json' }
@@ -89,8 +116,8 @@ export default function App() {
       navigator.sendBeacon(`${apiService.baseUrl}/api/chat/files/clear`, payload);
       navigator.sendBeacon(`${apiService.baseUrl}/api/chat/memory/clear`, payload);
     };
-    window.addEventListener('beforeunload', clearTemporaryFiles);
-    return () => window.removeEventListener('beforeunload', clearTemporaryFiles);
+    window.addEventListener('pagehide', clearSessionState);
+    return () => window.removeEventListener('pagehide', clearSessionState);
   }, [chatSessionId]);
 
   const handleSelectModel = useCallback(async (modelId) => {
@@ -130,7 +157,10 @@ export default function App() {
         'application/json;charset=utf-8',
         'json'
       );
-      if (result !== 'cancelled') showMemoryNotice('Chat memory saved to your device.');
+      if (result !== 'cancelled') {
+        setSavedSignature(chatSignature(messages));
+        showMemoryNotice('Chat memory saved to your device.');
+      }
     } catch (error) {
       showMemoryNotice(error.message);
     }
@@ -140,6 +170,7 @@ export default function App() {
     try {
       const record = buildChatRecord(messages, chatSessionId);
       setSavedChats(saveChatToBrowser(record));
+      setSavedSignature(chatSignature(messages));
       showMemoryNotice('Chat saved in this browser.');
     } catch (error) {
       showMemoryNotice(error.message);
@@ -155,16 +186,16 @@ export default function App() {
       return;
     }
 
-    setMessages(
-      record.messages.map((message) => ({
-        id: crypto.randomUUID(),
-        role: message.role,
-        content: message.content,
-        timestamp: message.timestamp || new Date().toLocaleTimeString(),
-        model: message.model || undefined,
-        resolvedModel: message.resolvedModel || undefined
-      }))
-    );
+    const restored = record.messages.map((message) => ({
+      id: crypto.randomUUID(),
+      role: message.role,
+      content: message.content,
+      timestamp: message.timestamp || new Date().toLocaleTimeString(),
+      model: message.model || undefined,
+      resolvedModel: message.resolvedModel || undefined
+    }));
+    setMessages(restored);
+    setSavedSignature(chatSignature(restored));
     setPermissionsQueue([]);
     setPermissionError('');
     setChatSessionId(newSessionId);
@@ -197,11 +228,14 @@ export default function App() {
 
   const handleDeleteSavedChat = useCallback((id) => {
     try {
+      const target = savedChats.find((chat) => chat.id === id);
       setSavedChats(deleteSavedChat(id));
+      // Deleting the copy that matched this chat makes it unsaved again.
+      if (target?.sessionId === chatSessionId) setSavedSignature('');
     } catch (error) {
       showMemoryNotice(`Could not delete saved chat: ${error.message}`);
     }
-  }, [showMemoryNotice]);
+  }, [savedChats, chatSessionId, showMemoryNotice]);
 
   const handleSendMessage = useCallback((query, attachments = []) => {
     const userMsg = {
@@ -409,6 +443,7 @@ export default function App() {
     setPermissionsQueue([]);
     setPermissionError('');
     setMessages([]);
+    setSavedSignature('');
     const previousSessionId = chatSessionId;
     setChatSessionId(crypto.randomUUID());
     try {
@@ -475,6 +510,7 @@ export default function App() {
           onUploadFiles={uploadFiles}
           onRemoveUploadedFile={removeUploadedFile}
           onOpenVault={openVault}
+          isChatUnsaved={isChatUnsaved}
           onSaveChatToDevice={handleSaveChatToDevice}
           onSaveChatToBrowser={handleSaveChatToBrowser}
           onOpenSavedChats={() => setSavedChatsOpen(true)}
