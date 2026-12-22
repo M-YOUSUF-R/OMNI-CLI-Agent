@@ -1,28 +1,39 @@
-.git
-.gitignore
-.dockerignore
-Dockerfile
-
-# Python
-.venv
-__pycache__
-**/__pycache__
-*.py[cod]
-
-# Secrets and local state
+# Local secrets and configuration
 .env
 .env.*
 !.env.example
-chroma_db
-**/chroma_db
 
-# Frontend (rebuilt inside the image)
-web/frontend/node_modules
-web/frontend/dist
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
 
-# Local-only / platform-specific assets
-GTK3-Runtime Win64
-.freebuff
-.agents
-docs
+# Frontend dependencies and build output (built inside the image)
+web/frontend/node_modules/
+web/frontend/dist/
+web/frontend/dist-ssr/
+
+# Local data and native runtimes
+chroma_db/
+GTK3-Runtime Win64/
+
+# Version control and editor files
+.git/
+.gitignore
+.freebuff/
+.vscode/
+.idea/
+
+# Documentation and dev-only files
+docs/
 Task.md
+README.md
+web/frontend/README.md
+
+# Tests and local tooling
+web/backend/tests/
+.vercel/
+Dockerfile
+.dockerignore

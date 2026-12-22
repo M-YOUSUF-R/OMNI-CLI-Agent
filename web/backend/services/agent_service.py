@@ -31,6 +31,7 @@ from cli.utils.create_rag import (
     createKnowledgeBaseByAI, deleteKnowledgeByCollection, deleteKnowledgeAllCollection
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from web.backend.services.predefined_kb import predefined_kb
 from web.backend.services.temporary_files import TemporaryFileManager
 
 SYSTEM_PROMPT = """You are an elite, highly autonomous AI Research Assistant with advanced analytical and system reasoning capabilities.
@@ -214,6 +215,33 @@ class AgentManager:
             }
         ]
 
+    def _record_history(self, query: str, response: str, model: str) -> None:
+        self.history.append({
+            "query": query,
+            "response": response,
+            "model": model,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        })
+        del self.history[:-200]
+
+    async def _stream_basic(
+        self,
+        query: str,
+        session_id: Optional[str] = None,
+    ) -> AsyncGenerator[str, None]:
+        """Answer from the offline predefined Q&A knowledgebase (Basic Mode).
+
+        No LLM, API key, network access, or tool approval is needed.
+        """
+        try:
+            async for event in predefined_kb.stream_answer(query, session_id=session_id):
+                if event.startswith("event: done\ndata: "):
+                    payload = json.loads(event.split("data: ", 1)[1])
+                    self._record_history(query, payload["full_text"], "predefined-kb")
+                yield event
+        except Exception as e:
+            yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
+
     async def stream_query(
         self,
         query: str,
@@ -223,7 +251,16 @@ class AgentManager:
         permission_mode: str = "safe",
         session_id: Optional[str] = None,
         file_ids: Optional[List[str]] = None,
+        mode: str = "agent",
     ) -> AsyncGenerator[str, None]:
+        if mode not in {"basic", "agent"}:
+            yield f"event: error\ndata: {json.dumps({'error': 'Invalid chat mode'})}\n\n"
+            return
+        if mode == "basic":
+            async for event in self._stream_basic(query, session_id=session_id):
+                yield event
+            return
+
         selected_model_id = model_id or self.current_model_id
         if permission_mode not in {"strict", "safe", "auto"}:
             yield f"event: error\ndata: {json.dumps({'error': 'Invalid permission mode'})}\n\n"
@@ -368,13 +405,7 @@ class AgentManager:
             full_text = "".join(full_text_parts)
             yield f"event: done\ndata: {json.dumps({'full_text': full_text, 'resolved_model': resolved_model or selected_model_id})}\n\n"
 
-            self.history.append({
-                "query": query,
-                "response": full_text,
-                "model": resolved_model or selected_model_id,
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            })
-            del self.history[:-200]
+            self._record_history(query, full_text, resolved_model or selected_model_id)
 
         except Exception as e:
             yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"

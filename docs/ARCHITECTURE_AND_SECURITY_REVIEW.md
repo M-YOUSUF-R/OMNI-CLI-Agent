@@ -54,7 +54,7 @@ Open-Agents/
 │   ├── main.py                         # Rich terminal CLI runner
 │   ├── agent.py                        # LLM model factory (supports dynamic API keys)
 │   └── utils/                          # Core Agent Tools (LangChain)
-│       ├── create_rag.py               # ChromaDB vector store creation & search
+│       ├── create_rag.py               # Weaviate Cloud knowledge base creation & search
 │       ├── general_search.py           # DuckDuckGo web search tool
 │       ├── open_links.py               # Trafilatura web article text extraction
 │       ├── write_file.py               # Markdown export & WeasyPrint PDF compiler

@@ -5,9 +5,23 @@ import sys
 import psutil
 from typing import Dict, Any
 from web.backend.services.chroma_client import DB_PATH, get_chroma_client
+from cli.utils.create_rag import weaviateClient
 
 router = APIRouter(tags=["Health & Diagnostics"])
 START_TIME = time.time()
+
+def check_weaviate() -> Dict[str, Any]:
+    try:
+        client = weaviateClient()
+        return {
+            "status": "connected" if client.is_ready() else "degraded",
+            "collections": list(client.collections.list_all()),
+        }
+    except Exception as e:
+        return {
+            "status": "degraded",
+            "error": str(e)
+        }
 
 def check_chroma() -> Dict[str, Any]:
     try:
@@ -57,11 +71,12 @@ def get_system_metrics() -> Dict[str, Any]:
 def get_health_status():
     uptime_seconds = round(time.time() - START_TIME, 2)
     chroma_info = check_chroma()
+    weaviate_info = check_weaviate()
     models_info = check_models_configuration()
     system_metrics = get_system_metrics()
 
-    is_healthy = chroma_info["status"] in ["connected", "degraded"]
-    overall_status = "healthy" if is_healthy else "unhealthy"
+    is_healthy = weaviate_info["status"] == "connected"
+    overall_status = "healthy" if is_healthy else "degraded"
 
     return {
         "status": overall_status,
@@ -70,6 +85,8 @@ def get_health_status():
         "timestamp": time.time(),
         "uptime_seconds": uptime_seconds,
         "components": {
+            "weaviate": weaviate_info,
+            "temporary_files_backend": os.getenv("TEMP_FILE_BACKEND", "weaviate").strip().lower(),
             "chromadb": chroma_info,
             "model_providers": models_info,
             "system": system_metrics
@@ -82,9 +99,9 @@ def liveness_probe():
 
 @router.get("/api/health/ready", summary="Kubernetes / Docker Readiness probe")
 def readiness_probe(response: Response):
-    chroma_info = check_chroma()
-    if chroma_info["status"] == "connected":
+    weaviate_info = check_weaviate()
+    if weaviate_info["status"] == "connected":
         return {"status": "ready", "timestamp": time.time()}
     else:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "not_ready", "reason": chroma_info.get("error", "Database unavailable")}
+        return {"status": "not_ready", "reason": weaviate_info.get("error", "Weaviate unavailable")}

@@ -71,12 +71,16 @@ Open-Agents/
   needs no model call or API key.
 - SSE events: `start`, `meta`, `token`, `tool_call`, `tool_result`, `done`, `error`.
 - HITL gates pause tool calls in the graph; the frontend approves/rejects by gate id.
-- **ChromaDB**: one shared `PersistentClient` (`services/chroma_client.py`) for the
-  knowledge routes and health checks. Per-session in-memory collections are used for
-  temporary chat uploads.
+- **Weaviate Cloud**: `cli/utils/create_rag.py` owns the shared `weaviateClient()`
+  connection (`WEAVIATE_URL`, `WEAVIATE_API_KEY`) and uses `text2vec-weaviate` for
+  server-side embeddings. The local ChromaDB client remains only for legacy health
+  diagnostics.
 - **Temporary files**: `TemporaryFileManager` uses one lock per chat session plus a
-  small registry lock. Chroma `EphemeralClient` creation is serialized (Chroma's
-  in-process registry is not thread-safe), while embedding/search run concurrently.
+  registry lock for store setup, with two selectable backends (`services/temporary_file_stores.py`):
+  - `TEMP_FILE_BACKEND=weaviate` (default): shared `TemporaryFileChunk` Weaviate
+    collection with `text2vec-weaviate`, filtered by `session_key` and `file_id`.
+  - `TEMP_FILE_BACKEND=ollama`: original per-session Chroma `EphemeralClient` +
+    local `OllamaEmbeddings` (`nomic-embed-text:latest`). Requires Ollama running.
 - **PDF export**: chat Markdown → sanitized HTML → WeasyPrint
   (`services/chat_pdf.py`). The GTK DLL directory is registered on Windows before the
   WeasyPrint import.

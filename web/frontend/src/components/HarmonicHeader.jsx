@@ -1,10 +1,15 @@
 import React from 'react';
-import { Lock, ChevronDown, PanelRightOpen, PanelRightClose } from 'lucide-react';
+import { Lock, ChevronDown, PanelRightOpen, PanelRightClose, BookOpen, Sparkles } from 'lucide-react';
 
 const FALLBACK_MODELS = [
   { id: 'openrouter/free', name: 'OpenRouter (Cloud Free)' },
   { id: 'gemini-3.6-flash', name: 'Google Gemini 3.6 Flash' },
   { id: 'auto/coding:free', name: 'FreeAI Auto Coding' }
+];
+
+const CHAT_MODES = [
+  { id: 'basic', label: 'Basic KB', title: 'Offline predefined Q&A chatbot — no API key or internet required', Icon: BookOpen },
+  { id: 'agent', label: 'Agent', title: 'LLM-powered autonomous agent with live tools and HITL approvals', Icon: Sparkles }
 ];
 
 const PERMISSION_MODES = [
@@ -20,6 +25,9 @@ export default function HarmonicHeader({
   hasVault,
   onOpenVault,
   apiHealth,
+  chatMode = 'agent',
+  onChangeChatMode,
+  basicInfo,
   permissionMode,
   onChangePermissionMode,
   inspectorOpen,
@@ -27,6 +35,7 @@ export default function HarmonicHeader({
 }) {
   const modelOptions = Array.isArray(models) && models.length > 0 ? models : FALLBACK_MODELS;
   const isHealthy = apiHealth?.status === 'healthy';
+  const isBasic = chatMode === 'basic';
 
   return (
     <header className="h-14 px-3 sm:px-4 bg-[#181c22]/90 backdrop-blur-md border-b border-[#31353c] flex items-center justify-between gap-2 sm:gap-4 z-30 shrink-0 select-none">
@@ -38,20 +47,39 @@ export default function HarmonicHeader({
           </div>
           <h1 className="font-mono font-bold text-[#dfe2eb] tracking-tight text-base">OMNI</h1>
           <span className="hidden lg:inline text-[10px] px-2 py-0.5 rounded-full bg-[#38bdf8]/10 text-[#38bdf8] font-mono border border-[#38bdf8]/20">
-            Harmonic Agent
+            {isBasic ? 'Basic Knowledgebase' : 'Harmonic Agent'}
           </span>
         </div>
       </div>
 
-      {/* Center: Model Selector & Permission Policy */}
+      {/* Center: Chat Mode, Model Selector & Permission Policy */}
       <div className="flex items-center gap-2 md:gap-3 flex-1 min-w-0 max-w-2xl justify-center">
-        {/* Model dropdown */}
+        {/* Chat Mode selector */}
+        <div role="group" aria-label="Chat mode" className="flex items-center gap-1 p-0.5 rounded-xl bg-[#10141a] border border-[#31353c] shrink-0">
+          {CHAT_MODES.map(({ id, label, title, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChangeChatMode?.(id)}
+              aria-pressed={chatMode === id}
+              title={title}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono transition-colors ${chatMode === id ? `bg-[#262a31] ${id === 'basic' ? 'text-emerald-400' : 'text-[#38bdf8]'} font-bold shadow-sm` : 'text-[#87929a] hover:text-[#dfe2eb]'}`}
+            >
+              <Icon aria-hidden="true" className="w-3.5 h-3.5" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Model dropdown (Agent Mode only) */}
         <div className="relative min-w-0">
           <select
             aria-label="Select AI model"
             value={activeModel}
+            disabled={isBasic}
             onChange={(e) => onSelectModel(e.target.value)}
-            className="appearance-none w-full max-w-[190px] sm:max-w-none truncate pl-3 pr-8 py-1.5 rounded-xl bg-[#10141a] border border-[#31353c] text-xs font-mono text-[#dfe2eb] hover:border-[#38bdf8]/50 focus:outline-none focus-visible:border-[#38bdf8] cursor-pointer transition-colors"
+            title={isBasic ? 'Basic Mode answers offline from the predefined Q&A knowledgebase' : 'Select AI model'}
+            className={`appearance-none w-full max-w-[190px] sm:max-w-none truncate pl-3 pr-8 py-1.5 rounded-xl bg-[#10141a] border border-[#31353c] text-xs font-mono transition-colors ${isBasic ? 'text-[#87929a]/60 opacity-60 cursor-not-allowed' : 'text-[#dfe2eb] hover:border-[#38bdf8]/50 focus:outline-none focus-visible:border-[#38bdf8] cursor-pointer'}`}
           >
             {modelOptions.map((model) => (
               <option key={model.id} value={model.id}>
@@ -62,21 +90,30 @@ export default function HarmonicHeader({
           <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 text-[#87929a] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
-        {/* Permission Mode selector */}
-        <div role="group" aria-label="Tool permission mode" className="hidden sm:flex items-center gap-1 p-0.5 rounded-xl bg-[#10141a] border border-[#31353c]">
-          {PERMISSION_MODES.map((mode) => (
-            <button
-              key={mode.id}
-              type="button"
-              onClick={() => onChangePermissionMode(mode.id)}
-              aria-pressed={permissionMode === mode.id}
-              title={mode.title}
-              className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-colors ${permissionMode === mode.id ? `bg-[#262a31] ${mode.activeClass} font-bold shadow-sm` : 'text-[#87929a] hover:text-[#dfe2eb]'}`}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
+        {isBasic ? (
+          <span
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-400/10 border border-emerald-400/25 text-[11px] font-mono text-emerald-400 shrink-0"
+            title="Predefined Q&A entries available offline"
+          >
+            {basicInfo?.total_entries ? `${basicInfo.total_entries} Q&A · Offline` : 'Offline Q&A'}
+          </span>
+        ) : (
+          /* Permission Mode selector */
+          <div role="group" aria-label="Tool permission mode" className="hidden sm:flex items-center gap-1 p-0.5 rounded-xl bg-[#10141a] border border-[#31353c]">
+            {PERMISSION_MODES.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => onChangePermissionMode(mode.id)}
+                aria-pressed={permissionMode === mode.id}
+                title={mode.title}
+                className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-colors ${permissionMode === mode.id ? `bg-[#262a31] ${mode.activeClass} font-bold shadow-sm` : 'text-[#87929a] hover:text-[#dfe2eb]'}`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Right: Security Vault, API Health, Inspector Toggle */}
