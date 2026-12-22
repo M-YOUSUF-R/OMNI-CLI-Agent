@@ -1,5 +1,5 @@
 from langchain_core.tools import tool
-import datetime
+from datetime import datetime
 
 @tool
 def current_time() -> str:
@@ -16,3 +16,4 @@ def word_count(text: str) -> int:
     Returns the word count as an integer.
     """
     return len(text.split())
+print(current_time())
