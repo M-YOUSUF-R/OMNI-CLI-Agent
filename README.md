@@ -36,7 +36,7 @@ OMNI is a terminal-based AI assistant built with Python, LangChain and local vec
 - `cli/agent.py` – model creation and agent builder logic
 - `cli/utils/general_search.py` – web search tool
 - `cli/utils/open_links.py` – article/text extraction tool
-- `cli/utils/create_rag.py` – ChromaDB knowledge base creation and search
+- `cli/utils/create_rag.py` – Weaviate Cloud knowledge base creation and search
 - `cli/utils/write_file.py` – Markdown and PDF export tools
 - `web/frontend/` – React + Vite web interface
 - `web/backend/` – FastAPI backend that serves the web interface

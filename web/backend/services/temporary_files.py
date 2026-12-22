@@ -2,19 +2,20 @@ import io
 import json
 from pathlib import Path
 from threading import RLock
-from typing import Callable
+from typing import Any, Callable
 from uuid import UUID, uuid4
 from weakref import WeakValueDictionary
 
-import chromadb
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from cli.utils.create_rag import embeddingFunc
+from web.backend.services.temporary_file_stores import (
+    TemporaryFileStoreError,
+    resolve_store_factory,
+)
 
 MAX_FILES_PER_UPLOAD = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -22,6 +23,7 @@ MAX_TOTAL_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_PDF_PAGES = 300
 MAX_CHUNKS_PER_SESSION = 2000
 SUPPORTED_EXTENSIONS = {".pdf", ".md", ".json"}
+SEARCH_LIMIT = 5
 
 
 class TemporaryFileError(ValueError):
@@ -33,14 +35,34 @@ class TemporaryFileIndexError(RuntimeError):
 
 
 class TemporaryFileManager:
-    def __init__(self, embeddings_factory: Callable[[], Embeddings] = embeddingFunc):
-        self._embeddings_factory = embeddings_factory
-        self._stores: dict[str, tuple[chromadb.ClientAPI, Chroma, str]] = {}
+    """Validate and manage chat upload chunks via a selectable vector store backend.
+
+    `TEMP_FILE_BACKEND=weaviate` (default) uses Weaviate Cloud's text2vec-weaviate;
+    `TEMP_FILE_BACKEND=ollama` keeps the original local Chroma + Ollama path.
+    """
+
+    def __init__(
+        self,
+        backend: str | None = None,
+        *,
+        embeddings_factory: Callable[[], Embeddings] | None = None,
+        store_factory: Callable[[], Any] | None = None,
+    ):
+        self._store_factory = store_factory or resolve_store_factory(
+            backend, embeddings_factory
+        )
+        self._store = None
         self._chunk_counts: dict[str, int] = {}
         self._registry_lock = RLock()
         # Weak values: a session's lock disappears once no caller holds it,
         # so arbitrary session IDs cannot grow this registry forever.
         self._session_locks: WeakValueDictionary[str, RLock] = WeakValueDictionary()
+
+    def _get_store(self):
+        with self._registry_lock:
+            if self._store is None:
+                self._store = self._store_factory()
+            return self._store
 
     def _session_lock(self, session_key: str) -> RLock:
         """Return the lock for one session so different chats don't serialize."""
@@ -50,27 +72,6 @@ class TemporaryFileManager:
                 lock = RLock()
                 self._session_locks[session_key] = lock
             return lock
-
-    def _get_or_create_store(self, session_key: str, collection_name: str) -> Chroma:
-        """Create the session store under the registry lock.
-
-        ChromaDB's in-process system registry is not safe for concurrent
-        EphemeralClient creation, so that part must stay serialized even
-        though the embedding work afterwards is per-session.
-        """
-        with self._registry_lock:
-            stored = self._stores.get(session_key)
-            if stored is not None:
-                return stored[1]
-
-            client = chromadb.EphemeralClient()
-            vector_store = Chroma(
-                client=client,
-                collection_name=collection_name,
-                embedding_function=self._embeddings_factory(),
-            )
-            self._stores[session_key] = (client, vector_store, collection_name)
-            return vector_store
 
     @staticmethod
     def _session_key(session_id: str) -> str:
@@ -108,7 +109,7 @@ class TemporaryFileManager:
             raise TemporaryFileError(f"Could not read {filename} as a PDF: {exc}") from exc
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             file_type = "JSON" if extension == ".json" else "Markdown"
-            raise TemporaryFileError(f"Could not read {filename} as UTF-8 {file_type}: {exc}") from exc
+            raise TemporaryFileError(f"Could not read {filename} as UTF-8 {file_type}.") from exc
 
         if not text.strip():
             raise TemporaryFileError(f"{filename} contains no extractable text.")
@@ -119,7 +120,9 @@ class TemporaryFileManager:
         if not files:
             raise TemporaryFileError("Select at least one file to upload.")
         if len(files) > MAX_FILES_PER_UPLOAD:
-            raise TemporaryFileError(f"You can upload at most {MAX_FILES_PER_UPLOAD} files at a time.")
+            raise TemporaryFileError(
+                f"You can upload at most {MAX_FILES_PER_UPLOAD} files at a time."
+            )
         if sum(len(content) for _, content in files) > MAX_TOTAL_UPLOAD_BYTES:
             raise TemporaryFileError("The combined upload size cannot exceed 25 MB.")
 
@@ -144,7 +147,6 @@ class TemporaryFileManager:
             filenames.append(safe_filename)
             file_ids.append(file_id)
 
-        collection_name = f"omni_tmp_{session_key}"
         try:
             with self._session_lock(session_key):
                 current_chunks = self._chunk_counts.get(session_key, 0)
@@ -153,15 +155,17 @@ class TemporaryFileManager:
                         "This chat's temporary file context is full "
                         f"(max {MAX_CHUNKS_PER_SESSION} chunks). Reset the chat first."
                     )
-                vector_store = self._get_or_create_store(session_key, collection_name)
-                vector_store.add_documents(documents)
+                try:
+                    self._get_store().add_chunks(session_key, documents, file_ids)
+                except TemporaryFileStoreError as exc:
+                    raise TemporaryFileIndexError(str(exc)) from exc
                 self._chunk_counts[session_key] = current_chunks + len(documents)
-        except TemporaryFileError:
+        except (TemporaryFileError, TemporaryFileIndexError):
             raise
         except Exception as exc:
             raise TemporaryFileIndexError(
-                "Temporary file indexing failed. Check that the configured Ollama "
-                f"embedding model is available. Details: {exc}"
+                "Temporary file indexing failed. Details: "
+                f"{exc}"
             ) from exc
 
         return {
@@ -181,57 +185,39 @@ class TemporaryFileManager:
             return []
         try:
             with self._session_lock(session_key):
-                stored = self._stores.get(session_key)
-                if stored is None:
-                    return []
-                search_filter = (
-                    {"file_id": {"$in": file_ids}} if file_ids is not None else None
+                return self._get_store().search_chunks(
+                    session_key, query, SEARCH_LIMIT, file_ids
                 )
-                documents = stored[1].similarity_search(
-                    query, k=5, filter=search_filter
-                )
+        except TemporaryFileStoreError as exc:
+            raise TemporaryFileIndexError(str(exc)) from exc
         except Exception as exc:
             raise TemporaryFileIndexError(
                 f"Temporary file search failed. Details: {exc}"
             ) from exc
 
-        return [
-            {"source": document.metadata.get("source", "uploaded file"), "text": document.page_content}
-            for document in documents
-        ]
-
     def clear(self, session_id: str) -> bool:
         session_key = self._session_key(session_id)
         with self._session_lock(session_key):
-            self._chunk_counts.pop(session_key, None)
-            stored = self._stores.pop(session_key, None)
-            if stored is None:
-                return False
-            client, _, collection_name = stored
-            client.delete_collection(collection_name)
-            return True
+            self._get_store().clear_session(session_key)
+            return self._chunk_counts.pop(session_key, None) is not None
 
     def remove_file(self, session_id: str, file_id: str) -> bool:
-        session_key = self._session_key(session_id)
         if not file_id or len(file_id) != 32:
             raise TemporaryFileError("A valid temporary file ID is required.")
 
+        session_key = self._session_key(session_id)
         with self._session_lock(session_key):
-            stored = self._stores.get(session_key)
-            if stored is None:
-                return False
-            vector_store = stored[1]
             try:
-                matching_documents = vector_store.get(where={"file_id": file_id})
-                if not matching_documents["ids"]:
-                    return False
-                vector_store.delete(where={"file_id": file_id})
-                self._chunk_counts[session_key] = max(
-                    0,
-                    self._chunk_counts.get(session_key, 0) - len(matching_documents["ids"]),
-                )
-                return True
+                deleted = self._get_store().delete_file(session_key, file_id)
+            except TemporaryFileStoreError as exc:
+                raise TemporaryFileIndexError(str(exc)) from exc
             except Exception as exc:
                 raise TemporaryFileIndexError(
                     f"Temporary file removal failed. Details: {exc}"
                 ) from exc
+            if not deleted:
+                return False
+            self._chunk_counts[session_key] = max(
+                0, self._chunk_counts.get(session_key, 0) - deleted
+            )
+            return True

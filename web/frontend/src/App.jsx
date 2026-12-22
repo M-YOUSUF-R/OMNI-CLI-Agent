@@ -30,6 +30,8 @@ export default function App() {
   const [hasVault, setHasVault] = useState(() => cryptoVault.hasVault());
   const [vaultKeys, setVaultKeys] = useState({ openrouter: '', gemini: '', freeai: '' });
   const [vaultModalOpen, setVaultModalOpen] = useState(false);
+  const [chatMode, setChatMode] = useState('agent'); // 'basic' | 'agent'
+  const [basicInfo, setBasicInfo] = useState(null);
   const [permissionMode, setPermissionMode] = useState('safe'); // 'strict' | 'safe' | 'auto'
   const [permissionsQueue, setPermissionsQueue] = useState([]);
   const [messages, setMessages] = useState([]);
@@ -80,17 +82,23 @@ export default function App() {
     }
   }, []);
 
+  const loadBasicInfo = useCallback(async () => {
+    const info = await apiService.getBasicInfo();
+    if (info) setBasicInfo(info);
+  }, []);
+
   // Initial loads: these async loaders update state only after their awaits resolve.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
     checkHealth();
     loadModels();
     loadVault();
+    loadBasicInfo();
     const timer = setInterval(() => {
       if (!document.hidden) checkHealth();
     }, 8000);
     return () => clearInterval(timer);
-  }, [checkHealth, loadModels, loadVault]);
+  }, [checkHealth, loadModels, loadVault, loadBasicInfo]);
 
   // Ask before losing an unsaved conversation. Browsers show their own generic
   // wording; custom text is intentionally ignored by them.
@@ -119,6 +127,14 @@ export default function App() {
     window.addEventListener('pagehide', clearSessionState);
     return () => window.removeEventListener('pagehide', clearSessionState);
   }, [chatSessionId]);
+
+  const handleChangeChatMode = useCallback((mode) => {
+    setChatMode(mode);
+    if (mode === 'basic') {
+      setPermissionsQueue([]);
+      setPermissionError('');
+    }
+  }, []);
 
   const handleSelectModel = useCallback(async (modelId) => {
     setActiveModel(modelId);
@@ -246,14 +262,16 @@ export default function App() {
       timestamp: new Date().toLocaleTimeString()
     };
 
+    const isBasic = chatMode === 'basic';
     const agentMsgId = crypto.randomUUID();
     const placeholderAgentMsg = {
       id: agentMsgId,
       role: 'assistant',
       content: '',
-      model: activeModel,
-      reasoning: 'Evaluating available tool protocol (Local ChromaDB -> DuckDuckGo -> Page Reader)...',
+      model: isBasic ? 'predefined-kb' : activeModel,
+      reasoning: isBasic ? null : 'Evaluating available tool protocol (Local ChromaDB -> DuckDuckGo -> Page Reader)...',
       tools: [],
+      kbMatch: null,
       timestamp: new Date().toLocaleTimeString()
     };
 
@@ -294,6 +312,7 @@ export default function App() {
       query,
       modelId: activeModel,
       keys: vaultKeys,
+      mode: chatMode,
       permissionMode,
       sessionId: chatSessionId,
       fileIds: attachments.map((file) => file.id),
@@ -345,7 +364,27 @@ export default function App() {
       onToolResult: () => {
         // Tool output is already reflected in the assistant message stream.
       },
+      onKbMatch: (kbMatch) => {
+        setMessages((prev) => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'assistant') {
+            updated[lastIdx] = { ...updated[lastIdx], kbMatch };
+          }
+          return updated;
+        });
+      },
       onDone: (doneData) => {
+        if (doneData?.kb_match) {
+          setMessages((prev) => {
+            const updated = [...prev];
+            const lastIdx = updated.length - 1;
+            if (lastIdx >= 0 && updated[lastIdx].role === 'assistant') {
+              updated[lastIdx] = { ...updated[lastIdx], kbMatch: doneData.kb_match };
+            }
+            return updated;
+          });
+        }
         settleTokens();
         setIsGenerating(false);
         if (doneData && doneData.resolved_model) {
@@ -384,7 +423,7 @@ export default function App() {
       abortFn();
       settleTokens();
     };
-  }, [activeModel, chatSessionId, permissionMode, vaultKeys]);
+  }, [activeModel, chatMode, chatSessionId, permissionMode, vaultKeys]);
 
   const handleStopGeneration = () => {
     if (abortControllerRef.current) {
@@ -490,6 +529,9 @@ export default function App() {
         hasVault={hasVault}
         onOpenVault={openVault}
         apiHealth={apiHealth}
+        chatMode={chatMode}
+        onChangeChatMode={handleChangeChatMode}
+        basicInfo={basicInfo}
         permissionMode={permissionMode}
         onChangePermissionMode={setPermissionMode}
         inspectorOpen={inspectorOpen}
@@ -505,6 +547,8 @@ export default function App() {
           onStopGeneration={handleStopGeneration}
           isGenerating={isGenerating}
           activeModel={activeModel}
+          chatMode={chatMode}
+          basicInfo={basicInfo}
           onClearChat={handleClearChat}
           onExportMessages={handleExportMessages}
           onUploadFiles={uploadFiles}

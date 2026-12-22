@@ -21,7 +21,7 @@ if project_root not in sys.path:
 
 load_dotenv(os.path.join(project_root, ".env"))
 
-from web.backend.routers import health, models, chat, knowledge, gates, planner, system
+from web.backend.routers import health, models, chat, knowledge, basic_mode, gates, planner, system
 
 app = FastAPI(
     title="OMNI CLI Agent API",
@@ -65,6 +65,7 @@ app.include_router(health.router)
 app.include_router(models.router)
 app.include_router(chat.router)
 app.include_router(knowledge.router)
+app.include_router(basic_mode.router)
 app.include_router(gates.router)
 app.include_router(planner.router)
 app.include_router(system.router)
@@ -84,6 +85,7 @@ def api_root():
             "models": ["/api/models", "/api/models/active", "/api/models/select"],
             "chat": ["/api/chat/stream", "/api/chat/files", "/api/chat/files/remove", "/api/chat/files/clear", "/api/chat/tool-gates/{gate_id}/decision", "/api/chat/export/pdf", "/api/chat/history", "/api/chat/clear"],
             "knowledge": ["/api/knowledge/collections", "/api/knowledge/search", "/api/knowledge/upload"],
+            "basic": ["/api/basic/info", "/api/basic/qna", "/api/basic/search"],
             "gates": ["/api/gates/pending", "/api/gates/{gate_id}/decision", "/api/gates/history"],
             "planner": ["/api/planner/plan", "/api/planner/steer"],
             "system": ["/api/system/stats"]

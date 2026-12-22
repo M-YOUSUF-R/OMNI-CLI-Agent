@@ -12,3 +12,6 @@ GTK3-Runtime Win64
 
 #docs
 Task.md     
+
+.vercel
+.env*

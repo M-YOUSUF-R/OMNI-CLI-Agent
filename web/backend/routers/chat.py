@@ -23,6 +23,7 @@ class ChatRequest(BaseModel):
     thread_id: Optional[str] = "web-agent-session"
     model_id: Optional[str] = None
     custom_api_key: Optional[str] = None
+    mode: Literal["basic", "agent"] = "agent"
     permission_mode: Literal["strict", "safe", "auto"] = "safe"
     session_id: Optional[str] = None
     file_ids: Optional[List[str]] = None
@@ -103,6 +104,7 @@ async def chat_stream(
             permission_mode=req.permission_mode,
             session_id=session_id,
             file_ids=req.file_ids,
+            mode=req.mode,
         ),
         media_type="text/event-stream",
         headers={

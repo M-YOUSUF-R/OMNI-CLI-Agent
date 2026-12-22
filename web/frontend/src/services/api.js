@@ -62,6 +62,7 @@ export const apiService = {
     query,
     modelId,
     keys = {},
+    mode = 'agent',
     permissionMode = 'safe',
     sessionId,
     fileIds,
@@ -70,6 +71,7 @@ export const apiService = {
     onMeta,
     onToolCall,
     onToolResult,
+    onKbMatch,
     onDone,
     onError
   }) {
@@ -97,6 +99,7 @@ export const apiService = {
         query,
         model_id: modelId,
         custom_api_key: customKey,
+        mode,
         permission_mode: permissionMode,
         session_id: sessionId,
         file_ids: fileIds
@@ -129,6 +132,8 @@ export const apiService = {
           if (onToolCall) onToolCall(data);
         } else if (eventName === 'tool_result') {
           if (onToolResult) onToolResult(data);
+        } else if (eventName === 'kb_match') {
+          if (onKbMatch) onKbMatch(data);
         } else if (eventName === 'done') {
           finished = true;
           if (onDone) onDone(data);
@@ -274,6 +279,25 @@ export const apiService = {
       { method: 'DELETE' }
     );
     return readJson(response);
+  },
+
+  async getBasicInfo() {
+    try {
+      const res = await fetch(`${API_BASE}/api/basic/info`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  async searchBasicQna(query, limit = 5) {
+    const res = await fetch(`${API_BASE}/api/basic/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, limit })
+    });
+    return readJson(res);
   },
 
   async getCollections() {

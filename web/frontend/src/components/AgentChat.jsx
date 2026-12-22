@@ -5,7 +5,7 @@ import {
   Send, Square, Sparkles, Terminal, MoreHorizontal, RotateCw,
   Bot, User, Shield, Database, FileText, Globe, CheckCircle2,
   RotateCcw, Copy, Check, Circle, Plus, X, ExternalLink,
-  Image as ImageIcon, Cpu, FileUp, Archive, Download
+  Image as ImageIcon, Cpu, FileUp, Archive, Download, BookOpen
 } from 'lucide-react';
 import Spinner from './Spinner';
 import { imageFileName, saveImageFromUrl } from '../utils/chatExport';
@@ -250,6 +250,8 @@ export default function AgentChat({
   onStopGeneration,
   isGenerating,
   activeModel,
+  chatMode = 'agent',
+  basicInfo,
   onClearChat,
   onExportMessages,
   onUploadFiles,
@@ -262,6 +264,7 @@ export default function AgentChat({
   onImportChatFile
 }) {
   const [input, setInput] = useState('');
+  const [showAllTopics, setShowAllTopics] = useState(false);
   const [selectedMessageIds, setSelectedMessageIds] = useState([]);
   const [actionNotice, setActionNotice] = useState('');
   const [chatActionsOpen, setChatActionsOpen] = useState(false);
@@ -281,6 +284,11 @@ export default function AgentChat({
   const fileInputRef = useRef(null);
   const memoryInputRef = useRef(null);
   const stickToBottomRef = useRef(true);
+  const isBasic = chatMode === 'basic';
+  const basicCategories = basicInfo?.categories || [];
+  const basicSampleQuestions = basicCategories
+    .flatMap((category) => category.sample_questions || [])
+    .slice(0, 6);
 
   const handleTimelineScroll = () => {
     const timeline = timelineRef.current;
@@ -590,7 +598,60 @@ export default function AgentChat({
             </div>
           </div>
         )}
-        {messages.length === 0 ? (
+        {messages.length === 0 && isBasic ? (
+          <div className="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto p-6">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-400/10 border border-emerald-400/30 flex items-center justify-center text-emerald-400 mb-4 shadow-xl shadow-emerald-400/10">
+              <BookOpen className="w-8 h-8" />
+            </div>
+            <h2 className="text-xl font-bold text-[#dfe2eb] mb-2 font-mono">OMNI Basic Mode</h2>
+            <p className="text-sm text-[#87929a] mb-5 leading-relaxed">
+              Offline Q&amp;A chatbot backed by <span className="text-emerald-400 font-mono">{basicInfo?.total_entries ?? '130+'}</span> predefined questions across {basicCategories.length || 16} topics. No API key, model, or internet required.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 mb-5 max-w-xl">
+              {(showAllTopics ? basicCategories : basicCategories.slice(0, 8)).map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  onClick={() => sendOneOffMessage(category.sample_questions?.[0] || category.label)}
+                  title={category.description}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#181c22] border border-[#31353c] text-[11px] font-mono text-[#dfe2eb] hover:border-emerald-400/50 hover:text-emerald-300 transition-colors"
+                >
+                  {category.label}
+                  <span className="ml-1.5 text-[#87929a]">{category.count}</span>
+                </button>
+              ))}
+            </div>
+            {basicCategories.length > 8 && (
+              <button
+                type="button"
+                onClick={() => setShowAllTopics((open) => !open)}
+                className="mb-5 text-[11px] font-mono text-[#87929a] hover:text-emerald-300 transition-colors"
+              >
+                {showAllTopics ? 'Show fewer topics' : `Browse all ${basicCategories.length} topics`}
+              </button>
+            )}
+
+            <div className="w-full max-w-xl text-left">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[#87929a] mb-2">Try asking</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(basicSampleQuestions.length
+                  ? basicSampleQuestions
+                  : ['What is Basic Mode?', 'How do I start the web version?', 'What permission modes exist?', 'What is RAG?']
+                ).map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    onClick={() => sendOneOffMessage(question)}
+                    className="p-2.5 rounded-xl bg-[#181c22] border border-[#31353c] text-left text-xs text-[#dfe2eb] hover:border-emerald-400/50 hover:bg-[#1c2026] transition-all"
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto p-6">
             <div className="w-16 h-16 rounded-3xl bg-[#38bdf8]/10 border border-[#38bdf8]/30 flex items-center justify-center text-[#38bdf8] mb-4 shadow-xl shadow-[#38bdf8]/10">
               <Sparkles className="w-8 h-8" />
@@ -714,12 +775,22 @@ export default function AgentChat({
                     <div className="space-y-3">
                       {/* Model & Timestamp Tag */}
                       <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1c2026] border border-[#38bdf8]/30 text-[#8ed5ff] font-bold shadow-sm">
-                          <Cpu className="w-3.5 h-3.5 text-[#38bdf8]" />
-                          <span className="truncate max-w-[280px] sm:max-w-md">{msg.resolvedModel || msg.model || activeModel}</span>
-                        </div>
+                        {msg.kbMatch || msg.model === 'predefined-kb' ? (
+                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1c2026] border border-emerald-400/30 text-emerald-300 font-bold shadow-sm">
+                            <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>predefined-kb</span>
+                            {msg.kbMatch?.category_label && (
+                              <span className="text-[#87929a] font-normal">· {msg.kbMatch.category_label}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1c2026] border border-[#38bdf8]/30 text-[#8ed5ff] font-bold shadow-sm">
+                            <Cpu className="w-3.5 h-3.5 text-[#38bdf8]" />
+                            <span className="truncate max-w-[280px] sm:max-w-md">{msg.resolvedModel || msg.model || activeModel}</span>
+                          </div>
+                        )}
 
-                        {msg.resolvedModel && msg.model && msg.resolvedModel !== msg.model && (
+                        {msg.model !== 'predefined-kb' && msg.resolvedModel && msg.model && msg.resolvedModel !== msg.model && (
                           <span className="text-[10px] px-2 py-0.5 rounded bg-[#10141a] border border-[#31353c] text-[#87929a]">
                             routed via <span className="text-[#dfe2eb] font-semibold">{msg.model}</span>
                           </span>
@@ -753,6 +824,67 @@ export default function AgentChat({
                         <div className={`p-5 rounded-2xl bg-[#181c22] border border-[#31353c] shadow-lg leading-relaxed ${isSelected ? 'ring-1 ring-[#38bdf8]/60' : ''}`}>
                           <MarkdownContent content={msg.content} />
 
+                          {msg.kbMatch?.matched_question && (
+                            <div className="mt-3 text-[11px] font-mono text-[#87929a]">
+                              Matched Q&amp;A: <span className="text-emerald-300">{msg.kbMatch.matched_question}</span>
+                              {typeof msg.kbMatch.score === 'number' && msg.kbMatch.score > 0 && (
+                                <span className="ml-2 text-[#87929a]/80">(score: {msg.kbMatch.score})</span>
+                              )}
+                            </div>
+                          )}
+
+                          {msg.kbMatch && (
+                            msg.kbMatch.parse?.focus
+                            || msg.kbMatch.parse?.verbs?.length > 0
+                            || msg.kbMatch.rules_used?.length > 0
+                            || msg.kbMatch.facts_used?.length > 0
+                            || msg.kbMatch.learned_facts?.length > 0
+                          ) && (
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-[#87929a]">
+                              {msg.kbMatch.parse?.focus && (
+                                <span className="px-2 py-0.5 rounded bg-[#10141a] border border-[#31353c] text-[#8ed5ff]">
+                                  focus: {msg.kbMatch.parse.focus}
+                                </span>
+                              )}
+                              {msg.kbMatch.parse?.verbs?.length > 0 && (
+                                <span className="px-2 py-0.5 rounded bg-[#10141a] border border-[#31353c] text-[#c4b5fd]">
+                                  verb: {msg.kbMatch.parse.verbs.slice(0, 3).join(', ')}
+                                </span>
+                              )}
+                              {msg.kbMatch.rules_used?.length > 0 && (
+                                <span className="px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/25 text-amber-300">
+                                  rules: {msg.kbMatch.rules_used.join(', ')}
+                                </span>
+                              )}
+                              {msg.kbMatch.facts_used?.length > 0 && (
+                                <span className="px-2 py-0.5 rounded bg-emerald-400/10 border border-emerald-400/25 text-emerald-300">
+                                  facts: {msg.kbMatch.facts_used.length}
+                                </span>
+                              )}
+                              {msg.kbMatch.learned_facts?.length > 0 && (
+                                <span className="px-2 py-0.5 rounded bg-sky-400/10 border border-sky-400/25 text-sky-300">
+                                  learned: {msg.kbMatch.learned_facts.map((f) => f.expression).join(', ')}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {msg.kbMatch?.suggestions?.length > 0 && (
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {msg.kbMatch.suggestions.map((suggestion) => (
+                                <button
+                                  key={suggestion}
+                                  type="button"
+                                  disabled={isGenerating}
+                                  onClick={() => sendOneOffMessage(suggestion)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#10141a] border border-[#31353c] text-[11px] font-mono text-[#8ed5ff] hover:border-emerald-400/50 hover:text-emerald-300 transition-colors disabled:opacity-50"
+                                >
+                                  {suggestion}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
                           {/* Message Output Model Footer */}
                           {msg.resolvedModel && (
                             <div className="mt-3 pt-2.5 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#87929a]">
@@ -760,10 +892,13 @@ export default function AgentChat({
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                                 <span>Engine: <strong className="text-[#8ed5ff]">{msg.resolvedModel}</strong></span>
                               </div>
-                              {(msg.model?.includes('openrouter') || msg.resolvedModel?.includes(':free')) && (
+                              {msg.model !== 'predefined-kb' && (msg.model?.includes('openrouter') || msg.resolvedModel?.includes(':free')) && (
                                 <span className="text-[10px] text-[#ffc174] bg-[#ffc174]/10 px-2 py-0.5 rounded border border-[#ffc174]/20 font-semibold">
                                   OpenRouter Dynamic Engine
                                 </span>
+                              )}
+                              {msg.kbMatch && (
+                                <span className="text-[10px] text-emerald-400">Offline predefined knowledgebase</span>
                               )}
                             </div>
                           )}
@@ -771,7 +906,7 @@ export default function AgentChat({
                       ) : isGenerating && index === messages.length - 1 ? (
                         <div role="status" className="p-4 rounded-2xl bg-[#181c22] border border-[#31353c] flex items-center gap-2.5 text-xs text-[#8ed5ff] font-mono">
                           <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#38bdf8] animate-ping" />
-                          <span>Generating agent reasoning...</span>
+                          <span>{isBasic ? 'Searching predefined knowledgebase...' : 'Generating agent reasoning...'}</span>
                         </div>
                       ) : null}
                     </div>
@@ -838,27 +973,47 @@ export default function AgentChat({
         <div className="max-w-4xl mx-auto space-y-2.5">
           {/* Quick command tags */}
           <div className="flex items-center justify-between gap-2 overflow-x-auto text-[11px] font-mono text-[#87929a] pb-1">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setInput('/search ')}
-                className="px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-[#38bdf8] transition-colors"
-              >
-                /search
-              </button>
-              <button
-                onClick={() => setInput('/rag ')}
-                className="px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-[#38bdf8] transition-colors"
-              >
-                /rag
-              </button>
-              <button
-                onClick={onOpenVault}
-                className="px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-[#38bdf8] transition-colors flex items-center gap-1"
-              >
-                <Shield className="w-3 h-3" />
-                <span>/vault</span>
-              </button>
-            </div>
+            {isBasic ? (
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1 text-emerald-400">
+                  <BookOpen className="w-3 h-3" />
+                  <span>Predefined Q&amp;A</span>
+                </span>
+                {basicSampleQuestions.slice(0, 3).map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    onClick={() => setInput(question)}
+                    title={question}
+                    className="max-w-[180px] truncate px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-emerald-300 transition-colors"
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setInput('/search ')}
+                  className="px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-[#38bdf8] transition-colors"
+                >
+                  /search
+                </button>
+                <button
+                  onClick={() => setInput('/rag ')}
+                  className="px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-[#38bdf8] transition-colors"
+                >
+                  /rag
+                </button>
+                <button
+                  onClick={onOpenVault}
+                  className="px-2 py-0.5 rounded bg-[#10141a] hover:bg-[#262a31] hover:text-[#38bdf8] transition-colors flex items-center gap-1"
+                >
+                  <Shield className="w-3 h-3" />
+                  <span>/vault</span>
+                </button>
+              </div>
+            )}
 
             {(messages.length > 0 || uploadedFiles.length > 0) && (
               <button
@@ -916,18 +1071,20 @@ export default function AgentChat({
           {/* Form */}
           <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
             <div className="flex-1 relative flex items-center bg-[#10141a] border border-[#31353c] rounded-2xl focus-within:border-[#38bdf8] transition-colors shadow-inner">
-              <button
-                type="button"
-                aria-label="Attach PDF, Markdown, or JSON files"
-                title="Attach files for this chat only"
-                disabled={isUploading || isGenerating}
-                onClick={() => fileInputRef.current?.click()}
-                className="ml-2 rounded-lg p-2 text-[#87929a] hover:bg-[#262a31] hover:text-[#38bdf8] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
-              >
-                {isUploading
-                  ? <span className="block h-4 w-4 animate-spin rounded-full border-2 border-[#87929a] border-t-[#38bdf8]" />
-                  : <Plus className="h-4 w-4" />}
-              </button>
+              {!isBasic && (
+                <button
+                  type="button"
+                  aria-label="Attach PDF, Markdown, or JSON files"
+                  title="Attach files for this chat only"
+                  disabled={isUploading || isGenerating}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="ml-2 rounded-lg p-2 text-[#87929a] hover:bg-[#262a31] hover:text-[#38bdf8] disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+                >
+                  {isUploading
+                    ? <span className="block h-4 w-4 animate-spin rounded-full border-2 border-[#87929a] border-t-[#38bdf8]" />
+                    : <Plus className="h-4 w-4" />}
+                </button>
+              )}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -952,7 +1109,9 @@ export default function AgentChat({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask OMNI anything or dispatch agent research task... (Enter to submit, Shift+Enter for newline)"
+                placeholder={isBasic
+                  ? 'Ask the predefined knowledgebase a question... (Enter to submit, Shift+Enter for newline)'
+                  : 'Ask OMNI anything or dispatch agent research task... (Enter to submit, Shift+Enter for newline)'}
                 rows={1}
                 className="w-full px-4 py-3 bg-transparent text-sm text-[#dfe2eb] placeholder-[#87929a]/50 focus:outline-none resize-none font-sans"
               />
