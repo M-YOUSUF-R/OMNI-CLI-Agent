@@ -4,7 +4,7 @@ import { Lock, ChevronDown, PanelRightOpen, PanelRightClose } from 'lucide-react
 const FALLBACK_MODELS = [
   { id: 'openrouter/free', name: 'OpenRouter (Cloud Free)' },
   { id: 'gemini-3.6-flash', name: 'Google Gemini 3.6 Flash' },
-  { id: 'llama3.1:latest', name: 'Ollama Llama 3.1 (Local)' }
+  { id: 'auto/coding:free', name: 'FreeAI Auto Coding' }
 ];
 
 const PERMISSION_MODES = [
@@ -55,7 +55,7 @@ export default function HarmonicHeader({
           >
             {modelOptions.map((model) => (
               <option key={model.id} value={model.id}>
-                {model.name}{model.type === 'local' ? ' (Local)' : ''}
+                {model.name}
               </option>
             ))}
           </select>

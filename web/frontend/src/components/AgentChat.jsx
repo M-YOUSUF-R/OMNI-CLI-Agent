@@ -602,7 +602,7 @@ export default function AgentChat({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-xs font-mono">
               <button
-                onClick={() => sendOneOffMessage("Show me a comparison table of OpenRouter, Gemini, and Ollama with pros, cons, and latency.")}
+                onClick={() => sendOneOffMessage("Show me a comparison table of OpenRouter, Gemini, and FreeAI with pros, cons, and latency.")}
                 className="p-3 rounded-xl bg-[#181c22] border border-[#31353c] text-left hover:border-[#38bdf8]/50 hover:bg-[#1c2026] text-[#dfe2eb] transition-all"
               >
                 <div className="flex items-center gap-1.5 text-[#38bdf8] font-bold mb-1">

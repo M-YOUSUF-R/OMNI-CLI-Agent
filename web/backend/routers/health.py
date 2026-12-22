@@ -39,10 +39,6 @@ def check_models_configuration() -> Dict[str, Any]:
         "freeai": {
             "configured": bool(os.getenv("FREEAI_API_KEY")),
             "default_model": "auto/coding:free"
-        },
-        "ollama": {
-            "configured": True,
-            "default_model": "llama3.1:latest"
         }
     }
 

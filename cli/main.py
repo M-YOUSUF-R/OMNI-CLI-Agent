@@ -36,6 +36,7 @@ from cli.utils.write_file import writeFile, convertToPDF
 from cli.utils.read_file import getFileContent
 from cli.utils.timedate import current_time
 from cli.utils.wordcount import word_count
+from cli.utils.run_py_file import runPythonFile
 from cli.utils.create_rag import (
     searchKnowledgeBase,
     listChromaCollectionName,
@@ -88,6 +89,7 @@ TOOLS = [
     getFileContent,
     writeFile,
     convertToPDF,
+    runPythonFile
 ]
 
 def changeModel():

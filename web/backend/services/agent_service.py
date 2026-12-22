@@ -12,7 +12,7 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from cli.agent import createOpenRouteModel, createOllamaModel, createGeminiModel, createFreeAIModel
+from cli.agent import createOpenRouteModel, createGeminiModel, createFreeAIModel
 from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langgraph.checkpoint.memory import InMemorySaver
@@ -169,8 +169,6 @@ class AgentManager:
             return createGeminiModel(api_key=custom_api_key)
         elif model_id in ["auto/coding:free", "freeai"]:
             return createFreeAIModel(api_key=custom_api_key)
-        elif model_id in ["llama3.1:latest", "ollama"]:
-            return createOllamaModel()
         else:
             return createOpenRouteModel(api_key=custom_api_key)
 
@@ -213,16 +211,6 @@ class AgentManager:
                 "supports_user_key": True,
                 "active": self.current_model_id == "auto/coding:free",
                 "description": "OpenAI-compatible coding models via FreeAI"
-            },
-            {
-                "id": "llama3.1:latest",
-                "name": "Ollama Llama 3.1",
-                "provider": "ollama",
-                "type": "local",
-                "env_configured": True,
-                "supports_user_key": False,
-                "active": self.current_model_id == "llama3.1:latest",
-                "description": "Local privacy-first LLM inference via Ollama"
             }
         ]
 

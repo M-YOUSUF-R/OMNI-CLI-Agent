@@ -1,0 +1,28 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+
+# Python
+.venv
+__pycache__
+**/__pycache__
+*.py[cod]
+
+# Secrets and local state
+.env
+.env.*
+!.env.example
+chroma_db
+**/chroma_db
+
+# Frontend (rebuilt inside the image)
+web/frontend/node_modules
+web/frontend/dist
+
+# Local-only / platform-specific assets
+GTK3-Runtime Win64
+.freebuff
+.agents
+docs
+Task.md
